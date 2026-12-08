@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio SQL · El Toboso · Desencantando La Mancha</title>
+<style>
+  :root{
+    --ink:#2b2118; --muted:#6b5d4f; --paper:#fbf6ec; --card:#fffdf8; --line:#e4d8c3;
+    --ochre:#b5651d; --ochre-d:#8a4a12; --ok:#2f7d4a; --ok-bg:#e6f3ea; --bad:#a23b2a; --bad-bg:#f8e6e2;
+    --code:#1f1a14; --code-ink:#f3ead8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);font-size:15px;line-height:1.45}
+  header{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px}
+  header h1 span{color:var(--ochre)}
+  .steps{display:flex;gap:6px;margin-left:auto}
+  .step{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;border:2px solid var(--line);color:var(--muted);background:#fff;cursor:pointer}
+  .step.cur{border-color:var(--ochre);color:var(--ochre)}
+  .step.done{background:var(--ok);border-color:var(--ok);color:#fff}
+  .step.lock{opacity:.45;cursor:not-allowed}
+  main{display:grid;grid-template-columns:minmax(260px,34%) 1fr;gap:14px;padding:14px 18px;height:calc(100% - 53px)}
+  @media (max-width:760px){main{grid-template-columns:1fr;height:auto}}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .mission h2{margin:0 0 4px;font-size:16px}
+  .mission .tag{font-size:12px;font-weight:600;color:var(--ochre);text-transform:uppercase;letter-spacing:.6px}
+  .sancho{display:flex;gap:10px;align-items:flex-start;background:#f6ecd9;border-radius:10px;padding:10px 12px;font-size:14px}
+  .sancho .av{flex:none;width:34px;height:34px;border-radius:50%;background:var(--ochre);color:#fff;display:grid;place-items:center;font-weight:700}
+  .muted{color:var(--muted);font-size:13px}
+  button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#fff;padding:7px 12px;color:var(--ink)}
+  button:hover{border-color:var(--ochre)}
+  button.primary{background:var(--ochre);border-color:var(--ochre);color:#fff;font-weight:600}
+  button.primary:hover{background:var(--ochre-d)}
+  button:focus-visible,textarea:focus-visible{outline:3px solid #e9b77d;outline-offset:1px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .hint{margin-top:8px;font-size:14px;background:#fff7e6;border-left:3px solid var(--ochre);padding:8px 10px;border-radius:4px}
+  textarea{width:100%;min-height:120px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;padding:10px 12px;border-radius:10px;border:1px solid #3b3227;background:var(--code);color:var(--code-ink);tab-size:2}
+  .msg{border-radius:8px;padding:9px 12px;font-size:14px}
+  .msg.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #bfe0c9}
+  .msg.bad{background:var(--bad-bg);color:var(--bad);border:1px solid #efc6be}
+  .msg.info{background:#eef1f5;color:#34465c;border:1px solid #d6dde7}
+  .results{overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{padding:5px 9px;border-bottom:1px solid #f0e8da;text-align:left;white-space:nowrap}
+  th{position:sticky;top:0;background:#f6ecd9;font-weight:600}
+  td.null{color:#9a8c7c;font-style:italic}
+  .schema{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+  .schema details{border-bottom:1px dashed var(--line);padding:4px 0}
+  .schema summary{cursor:pointer;font-weight:700;color:var(--ochre-d)}
+  .schema .cols{color:var(--muted);margin:2px 0 4px 12px;white-space:normal}
+  .pk{text-decoration:underline}
+  .fk{color:#3d6a8a}
+  .final{text-align:center;padding:18px}
+  .final h2{color:var(--ok);margin:4px 0}
+  kbd{font-family:ui-monospace,Menlo,monospace;font-size:12px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fff}
+  .loading{padding:30px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Laboratorio SQL · <span>Etapa 4: El Toboso</span></h1>
+  <div class="steps" id="steps" aria-label="Progreso de misiones"></div>
+</header>
+<main id="app"><div class="loading">Cargando la base de datos de la app…</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+const DB_SQL = "\nCREATE TABLE lugar (\n  id_lugar   INTEGER PRIMARY KEY,\n  nombre     VARCHAR(60) NOT NULL,\n  municipio  VARCHAR(40) NOT NULL,\n  provincia  VARCHAR(20) NOT NULL\n);\n\nCREATE TABLE personaje (\n  id_personaje INTEGER PRIMARY KEY,\n  nombre       VARCHAR(40) NOT NULL,\n  nombre_real  VARCHAR(40),            -- NULL si la novela no lo da\n  tipo         VARCHAR(20) NOT NULL\n);\n\nCREATE TABLE aventura (\n  id_aventura INTEGER PRIMARY KEY,\n  titulo      VARCHAR(60) NOT NULL,\n  parte       INTEGER NOT NULL,        -- 1 = 1605, 2 = 1615\n  capitulo    INTEGER NOT NULL,\n  id_lugar    INTEGER REFERENCES lugar(id_lugar)  -- NULL si no hay lugar concreto\n);\n\nCREATE TABLE aparicion (\n  id_personaje INTEGER NOT NULL REFERENCES personaje(id_personaje),\n  id_aventura  INTEGER NOT NULL REFERENCES aventura(id_aventura),\n  rol          VARCHAR(20) NOT NULL,\n  PRIMARY KEY (id_personaje, id_aventura)\n);\n\nCREATE TABLE viajero (\n  id_viajero INTEGER PRIMARY KEY,\n  nombre     VARCHAR(40) NOT NULL,\n  ciudad     VARCHAR(30) NOT NULL\n);\n\nCREATE TABLE visita (\n  id_visita  INTEGER PRIMARY KEY,\n  id_viajero INTEGER NOT NULL REFERENCES viajero(id_viajero),\n  id_lugar   INTEGER NOT NULL REFERENCES lugar(id_lugar),\n  fecha      DATE NOT NULL,\n  valoracion INTEGER                   -- 1 a 5; NULL si no ha valorado\n);\n\nINSERT INTO lugar VALUES\n (1, 'Venta del Quijote',          'Puerto L\u00e1pice',      'Ciudad Real'),\n (2, 'Molinos de Campo de Criptana','Campo de Criptana', 'Ciudad Real'),\n (3, 'Casa de Dulcinea',           'El Toboso',          'Toledo'),\n (4, 'Cueva de Montesinos',        'Ossa de Montiel',    'Albacete'),\n (5, 'Lagunas de Ruidera',         'Ruidera',            'Ciudad Real'),\n (6, 'Casa de Medrano',            'Argamasilla de Alba','Ciudad Real'),\n (7, 'Molinos de Consuegra',       'Consuegra',          'Toledo'),\n (8, 'Casa de Cervantes',          'Esquivias',          'Toledo');\n\nINSERT INTO personaje VALUES\n (1,  'Don Quijote',         'Alonso Quijano',  'caballero'),\n (2,  'Sancho Panza',        NULL,              'escudero'),\n (3,  'Dulcinea del Toboso', 'Aldonza Lorenzo', 'dama'),\n (4,  'Rocinante',           NULL,              'montura'),\n (5,  'El ventero',          NULL,              'secundario'),\n (6,  'El cura',             'Pero P\u00e9rez',      'secundario'),\n (7,  'El barbero',          'Maese Nicol\u00e1s',   'secundario'),\n (8,  'Frest\u00f3n',             NULL,              'encantador'),\n (9,  'Montesinos',          NULL,              'secundario'),\n (10, 'La sobrina',          'Antonia Quijana', 'secundario');\n\nINSERT INTO aventura VALUES\n (1,  'La investidura en la venta',      1, 3,  1),\n (2,  'Los molinos de viento',           1, 8,  2),\n (3,  'Los reba\u00f1os de ovejas',           1, 18, NULL),\n (4,  'La aventura de los batanes',      1, 20, 5),\n (5,  'La cueva de Montesinos',          2, 23, 4),\n (6,  'La b\u00fasqueda de Dulcinea',         2, 9,  3),\n (7,  'El encantamiento de Dulcinea',    2, 10, 3),\n (8,  'El escrutinio de la biblioteca',  1, 6,  6),\n (9,  'La primera salida',               1, 2,  6),\n (10, 'La vuelta a casa enjaulado',      1, 52, 6);\n\nINSERT INTO aparicion VALUES\n (1,1,'protagonista'),(1,2,'protagonista'),(1,3,'protagonista'),(1,4,'protagonista'),(1,5,'protagonista'),\n (1,6,'protagonista'),(1,7,'protagonista'),(1,8,'dormido'),(1,9,'protagonista'),(1,10,'protagonista'),\n (2,2,'escudero'),(2,3,'escudero'),(2,4,'escudero'),(2,5,'escudero'),(2,6,'escudero'),(2,7,'escudero'),(2,10,'escudero'),\n (4,1,'montura'),(4,2,'montura'),(4,3,'montura'),(4,4,'montura'),(4,9,'montura'),\n (5,1,'anfitri\u00f3n'),\n (6,8,'juez'),(6,10,'c\u00f3mplice'),\n (7,8,'juez'),(7,10,'c\u00f3mplice'),\n (8,2,'encantador'),(8,8,'encantador'),\n (9,5,'gu\u00eda'),\n (10,8,'testigo');\n\nINSERT INTO viajero VALUES\n (1, 'Marta Gil',     'Madrid'),\n (2, 'Pablo R\u00edos',    'Toledo'),\n (3, 'Ana Mart\u00edn',    'Valencia'),\n (4, 'Luis Navarro',  'Albacete'),\n (5, 'Carmen Vidal',  'Barcelona'),\n (6, 'Ana Mart\u00edn',    'Cuenca');\n\nINSERT INTO visita VALUES\n (1,  1, 2, '2026-10-03', 5),\n (2,  1, 3, '2026-10-03', 4),\n (3,  2, 2, '2026-10-10', 4),\n (4,  2, 7, '2026-10-10', NULL),\n (5,  3, 1, '2026-10-12', 3),\n (6,  3, 2, '2026-10-12', 5),\n (7,  4, 5, '2026-10-18', 5),\n (8,  4, 3, '2026-10-19', NULL),\n (9,  5, 2, '2026-10-25', 4),\n (10, 5, 6, '2026-10-25', 3),\n (11, 6, 3, '2026-11-01', 5),\n (12, 6, 7, '2026-11-01', 4),\n (13, 1, 7, '2026-11-02', 5),\n (14, 3, 5, '2026-11-08', 4),\n (15, 2, 1, '2026-11-15', NULL),\n (16, 5, 3, '2026-11-22', 3);\n";
+
+const MISSIONS = [
+  {
+    titulo: "Aventuras en tierras toledanas",
+    sancho: "Frestón ha borrado el filtro por provincias. La pantalla «Toledo» de la app sale vacía y mañana llega un autobús de turistas de Toledo. ¡A ver qué se puede hacer!",
+    enunciado: "Muestra el <b>título</b> de las aventuras que ocurren en lugares de la <b>provincia de Toledo</b>.",
+    columnas: 1,
+    solucion: "SELECT a.titulo FROM aventura a JOIN lugar l ON a.id_lugar = l.id_lugar WHERE l.provincia = 'Toledo';",
+    pistas: [
+      "La provincia está en la tabla <code>lugar</code>, pero el título está en <code>aventura</code>. Necesitas juntar las dos.",
+      "Une las tablas por la columna que comparten: <code>aventura.id_lugar = lugar.id_lugar</code>.",
+      "Esqueleto: <code>SELECT a.titulo FROM aventura a JOIN lugar l ON … WHERE l.provincia = 'Toledo';</code>"
+    ],
+    ok: "¡Bien! Dos aventuras, y las dos en El Toboso. Ahí es donde se ha escondido Frestón."
+  },
+  {
+    titulo: "¿Quién pasa por El Toboso?",
+    sancho: "En la ficha de El Toboso la app debería listar los personajes de sus aventuras, pero sale cada uno repetido o no sale nadie. Ni los gigantes dan tanto trabajo, vuesa merced.",
+    enunciado: "Muestra el <b>nombre</b> de los personajes que aparecen en alguna aventura del municipio <b>El Toboso</b>, <b>sin repetidos</b>.",
+    columnas: 1,
+    solucion: "SELECT DISTINCT p.nombre FROM personaje p JOIN aparicion ap ON p.id_personaje = ap.id_personaje JOIN aventura a ON ap.id_aventura = a.id_aventura JOIN lugar l ON a.id_lugar = l.id_lugar WHERE l.municipio = 'El Toboso';",
+    pistas: [
+      "Fíjate en el camino: <code>personaje</code> → <code>aparicion</code> → <code>aventura</code> → <code>lugar</code>. Son cuatro tablas y tres JOIN.",
+      "Un personaje que sale en dos aventuras aparecerá dos veces. Para quitar duplicados: <code>SELECT DISTINCT</code>.",
+      "Filtra con <code>WHERE l.municipio = 'El Toboso'</code>."
+    ],
+    ok: "Solo Don Quijote y Sancho… ¿Y Dulcinea? ¡Es la casa de Dulcinea y ella no aparece! Qué raro…"
+  },
+  {
+    titulo: "Las estrellas de la ruta",
+    sancho: "La pantalla de valoraciones dice que todos los lugares tienen nota 0. El encantamiento se ha comido las medias. Dicen que el que no tiene nota no cuenta, pero hay que saber cómo hacerlo.",
+    enunciado: "Para cada lugar <b>con visitas</b>, muestra su <b>nombre</b> y su <b>valoración media</b> (2 columnas). Las visitas sin valorar (<code>NULL</code>) no cuentan.",
+    columnas: 2,
+    solucion: "SELECT l.nombre, AVG(v.valoracion) FROM lugar l JOIN visita v ON l.id_lugar = v.id_lugar GROUP BY l.id_lugar, l.nombre;",
+    pistas: [
+      "Junta <code>lugar</code> y <code>visita</code>, y agrupa por lugar con <code>GROUP BY</code>.",
+      "La media es <code>AVG(v.valoracion)</code>. Buena noticia: <code>AVG</code> ya ignora los <code>NULL</code>.",
+      "Cuidado: si pones <code>WHERE v.valoracion = NULL</code> no funcionará nunca. Para comparar con NULL se usa <code>IS NULL</code>, aunque aquí no hace falta."
+    ],
+    ok: "¡Medias recuperadas! Fíjate en que los Molinos de Consuegra tienen 3 visitas pero solo 2 valoraciones: AVG ha ignorado el NULL."
+  },
+  {
+    titulo: "La dama que nunca aparece",
+    sancho: "Último encantamiento: la app tiene un personaje que no sale en ninguna aventura. Frestón lo ha escondido. Encuéntralo y averigua su <b>nombre real</b>: es la clave para romper el hechizo.",
+    enunciado: "Muestra el <b>nombre</b> y el <b>nombre_real</b> del personaje que <b>no aparece en ninguna aventura</b> (2 columnas).",
+    columnas: 2,
+    solucion: "SELECT p.nombre, p.nombre_real FROM personaje p LEFT JOIN aparicion ap ON p.id_personaje = ap.id_personaje WHERE ap.id_personaje IS NULL;",
+    pistas: [
+      "Con un JOIN normal, los personajes sin apariciones desaparecen del resultado. Necesitas uno que los conserve.",
+      "<code>LEFT JOIN</code> conserva todas las filas de la izquierda. Las que no tienen pareja traen <code>NULL</code> en las columnas de la derecha.",
+      "Otra forma: <code>WHERE id_personaje NOT IN (SELECT id_personaje FROM aparicion)</code>."
+    ],
+    ok: "¡Era Dulcinea! En toda la novela nunca aparece en persona: solo existe en la imaginación de Don Quijote."
+  }
+];
+
+const state = { cur: 0, done: [false,false,false,false], hints: [0,0,0,0], SQL: null };
+
+function freshDb(){ const db = new state.SQL.Database(); db.exec(DB_SQL); return db; }
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function normVal(v){
+  if (v === null || v === undefined) return "∅";
+  if (typeof v === "number") return (Math.round(v*100)/100).toString();
+  const n = Number(v);
+  if (String(v).trim() !== "" && !isNaN(n)) return (Math.round(n*100)/100).toString();
+  return String(v).trim().toLowerCase();
+}
+function rowsKey(rows){ return rows.map(r => r.map(normVal).join("‖")); }
+
+function translateError(msg){
+  const m = String(msg);
+  let r;
+  if ((r = m.match(/no such table: (\S+)/))) return `La tabla <b>${esc(r[1])}</b> no existe. Revisa el nombre en el esquema (están en minúscula y en singular).`;
+  if ((r = m.match(/no such column: (\S+)/))) return `La columna <b>${esc(r[1])}</b> no existe o no pertenece a esa tabla. Revisa el esquema y el alias.`;
+  if ((r = m.match(/ambiguous column name: (\S+)/))) return `La columna <b>${esc(r[1])}</b> existe en varias tablas. Indica de cuál con un alias: <code>tabla.${esc(r[1])}</code>.`;
+  if (/misuse of aggregate/.test(m)) return `Estás usando una función de agregado (COUNT, AVG…) donde no se puede. Para filtrar grupos se usa <b>HAVING</b>, no WHERE.`;
+  if ((r = m.match(/near "([^"]*)": syntax error/))) return `Error de sintaxis cerca de <b>${esc(r[1])}</b>. Revisa el orden de las cláusulas (SELECT → FROM → JOIN … ON → WHERE → GROUP BY → HAVING → ORDER BY), las comas y las comillas.`;
+  if (/incomplete input/.test(m)) return `La consulta está incompleta. ¿Falta cerrar comillas o paréntesis?`;
+  if (/sub-select returns|row value misused/.test(m)) return `La subconsulta devuelve varias columnas o filas donde se esperaba un solo valor. Prueba con <b>IN</b> en lugar de <b>=</b>.`;
+  return `Error del gestor: ${esc(m)}`;
+}
+
+function renderTable(res){
+  if (!res) return `<div class="muted" style="padding:10px">La consulta no ha devuelto filas.</div>`;
+  const head = res.columns.map(c => `<th>${esc(c)}</th>`).join("");
+  const body = res.values.map(r => "<tr>" + r.map(v => v === null ? `<td class="null">NULL</td>` : `<td>${esc(v)}</td>`).join("") + "</tr>").join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function schemaHtml(){
+  const db = freshDb();
+  const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid")[0].values.map(r => r[0]);
+  let out = "";
+  for (const t of tables){
+    const cols = db.exec(`PRAGMA table_info(${t})`)[0].values;
+    const fks = (db.exec(`PRAGMA foreign_key_list(${t})`)[0] || {values:[]}).values.map(r => r[3]);
+    const colTxt = cols.map(c => { const n = c[1]; const cls = c[5] ? "pk" : (fks.includes(n) ? "fk" : ""); return cls ? `<span class="${cls}">${n}</span>` : n; }).join(", ");
+    out += `<details><summary>${t}</summary><div class="cols">${colTxt}</div><div class="results" style="max-height:160px">${renderTable(db.exec(`SELECT * FROM ${t}`)[0])}</div></details>`;
+  }
+  db.close();
+  return out + `<p class="muted" style="margin:6px 0 0"><span class="pk">subrayado</span> = clave primaria · <span class="fk">azul</span> = clave ajena</p>`;
+}
+
+function renderSteps(){
+  const el = document.getElementById("steps");
+  el.innerHTML = MISSIONS.map((m,i) => {
+    const unlocked = i === 0 || state.done[i-1];
+    const cls = ["step", state.done[i] ? "done" : "", i === state.cur ? "cur" : "", unlocked ? "" : "lock"].join(" ");
+    return `<button class="${cls}" data-i="${i}" ${unlocked ? "" : "disabled"} aria-label="Misión ${i+1}${state.done[i] ? " (completada)" : ""}">${state.done[i] ? "✓" : i+1}</button>`;
+  }).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { state.cur = +b.dataset.i; render(); });
+}
+
+function render(){
+  renderSteps();
+  if (state.done.every(Boolean) && state.cur === -1) return renderFinal();
+  const m = MISSIONS[state.cur];
+  const shown = m.pistas.slice(0, state.hints[state.cur]).map((p,i) => `<div class="hint"><b>Pista ${i+1}.</b> ${p}</div>`).join("");
+  document.getElementById("app").innerHTML = `
+    <section class="col">
+      <div class="card mission">
+        <div class="tag">Misión ${state.cur+1} de ${MISSIONS.length}</div>
+        <h2>${m.titulo}</h2>
+        <div class="sancho"><div class="av" aria-hidden="true">S</div><div>${m.sancho}</div></div>
+        <p style="margin:10px 0 6px">${m.enunciado}</p>
+        <div class="row">
+          <button id="hintBtn" ${state.hints[state.cur] >= m.pistas.length ? "disabled" : ""}>💡 Pedir pista (${state.hints[state.cur]}/${m.pistas.length})</button>
+        </div>
+        ${shown}
+      </div>
+      <div class="card schema" style="overflow:auto">
+        <div style="font-weight:700;margin-bottom:4px;font-family:system-ui">Base de datos <code>ruta_quijote</code></div>
+        ${schemaHtml()}
+      </div>
+    </section>
+    <section class="col">
+      <div class="card">
+        <label for="sql" class="muted">Escribe tu consulta SQL · <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> para ejecutar</label>
+        <textarea id="sql" spellcheck="false" placeholder="SELECT …">${esc(m.borrador || "")}</textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" id="runBtn">▶ Ejecutar y comprobar</button>
+          <span class="muted">Cada ejecución usa una copia limpia de la base de datos.</span>
+        </div>
+      </div>
+      <div id="msg" aria-live="polite"></div>
+      <div class="results" id="out"></div>
+    </section>`;
+  const ta = document.getElementById("sql");
+  ta.addEventListener("input", () => { m.borrador = ta.value; });
+  ta.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter"){ e.preventDefault(); run(); }
+    if (e.key === "Tab"){ e.preventDefault(); const s = ta.selectionStart; ta.setRangeText("  ", s, ta.selectionEnd, "end"); m.borrador = ta.value; }
+  });
+  document.getElementById("runBtn").onclick = run;
+  document.getElementById("hintBtn").onclick = () => { state.hints[state.cur]++; render(); };
+  ta.focus();
+}
+
+function setMsg(kind, html){ document.getElementById("msg").innerHTML = `<div class="msg ${kind}">${html}</div>`; }
+
+function run(){
+  const m = MISSIONS[state.cur];
+  const q = document.getElementById("sql").value.trim();
+  const out = document.getElementById("out");
+  if (!q){ setMsg("info", "Escribe una consulta antes de ejecutar."); return; }
+  let res, db = freshDb();
+  try { res = db.exec(q); } catch(e){ db.close(); out.innerHTML = ""; setMsg("bad", translateError(e.message)); return; }
+  db.close();
+  const last = res[res.length - 1];
+  out.innerHTML = renderTable(last);
+  if (!/^\s*(with|select)\b/i.test(q.replace(/^(\s*--[^\n]*\n)+/, ""))){ setMsg("info", "La consulta se ha ejecutado, pero en esta misión se pide una consulta <b>SELECT</b>."); return; }
+
+  const exp = freshDb(); const er = exp.exec(m.solucion)[0]; exp.close();
+  const got = last ? last.values : [];
+  if (!last){ setMsg("bad", "Tu consulta no devuelve ninguna fila. Revisa las condiciones del WHERE y las uniones."); return; }
+  if (last.columns.length !== m.columnas){ setMsg("bad", `Tu consulta devuelve <b>${last.columns.length}</b> columna(s) y la misión pide <b>${m.columnas}</b>. Ajusta el SELECT.`); return; }
+  const gk = rowsKey(got).sort(), ek = rowsKey(er.values).sort();
+  if (gk.join("¦") === ek.join("¦")){
+    state.done[state.cur] = true;
+    const fin = state.done.every(Boolean);
+    setMsg("ok", `<b>¡Encantamiento roto!</b> ${m.ok}` + (fin ? "" : ` <button class="primary" id="nextBtn" style="margin-left:6px">Siguiente misión →</button>`) + (fin ? ` <button class="primary" id="finBtn" style="margin-left:6px">Ver desenlace →</button>` : ""));
+    renderSteps();
+    const nb = document.getElementById("nextBtn"); if (nb) nb.onclick = () => { state.cur = state.done.indexOf(false); render(); };
+    const fb = document.getElementById("finBtn"); if (fb) fb.onclick = () => { state.cur = -1; renderFinal(); };
+    return;
+  }
+  const gs = [...new Set(gk)].sort().join("¦"), es = [...new Set(ek)].sort().join("¦");
+  if (gs === es && gk.length > ek.length) { setMsg("bad", `Casi: las filas son correctas pero hay <b>repetidas</b> (${gk.length} en lugar de ${ek.length}). ¿Cómo se eliminan los duplicados?`); return; }
+  if (got.length > ek.length) { setMsg("bad", `Tu consulta devuelve <b>${got.length}</b> filas y sobran algunas. Revisa el filtro (WHERE) o las uniones.`); return; }
+  if (got.length < ek.length) { setMsg("bad", `Tu consulta devuelve <b>${got.length}</b> fila(s) y faltan algunas. ¿Estás filtrando de más, o un JOIN está dejando filas fuera?`); return; }
+  setMsg("bad", "El número de filas es correcto, pero los valores no coinciden. Revisa qué columnas muestras y las condiciones.");
+}
+
+function renderFinal(){
+  renderSteps();
+  document.getElementById("app").innerHTML = `
+    <section class="card final" style="grid-column:1/-1">
+      <div style="font-size:42px" aria-hidden="true">🏰</div>
+      <h2>¡Has desencantado la base de datos!</h2>
+      <p>Dulcinea del Toboso nunca aparece en ninguna aventura: tu consulta lo ha demostrado.</p>
+      <div class="sancho" style="max-width:560px;margin:14px auto;text-align:left"><div class="av" aria-hidden="true">S</div>
+        <div>«Bien predica quien bien vive», y bien consulta quien bien une sus tablas. Ahora vuelve a la app y escribe en el <b>candado final</b> el <b>nombre real</b> de Dulcinea que te ha devuelto la consulta.</div></div>
+      <p class="muted">Puedes volver a cualquier misión con los botones de arriba.</p>
+    </section>`;
+}
+
+initSqlJs({ locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}` })
+  .then(SQL => { state.SQL = SQL; render(); })
+  .catch(() => { document.getElementById("app").innerHTML = `<div class="loading">No se ha podido cargar el motor SQL. Comprueba la conexión a Internet y recarga la página.</div>`; });
+</script>
+</body>
+</html>
